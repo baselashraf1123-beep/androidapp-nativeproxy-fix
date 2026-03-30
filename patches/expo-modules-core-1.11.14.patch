@@ -1,0 +1,14 @@
+This patch replaces the `getConstants()` implementation in
+`node_modules/expo-modules-core/android/src/main/java/expo/modules/adapters/react/NativeModulesProxy.java`
+to defensively catch SecurityException and avoid crashing the app.
+
+To apply locally:
+
+  git apply patches/expo-modules-core-1.11.14.patch
+
+If `git apply` fails (node_modules differs), use the provided script
+`scripts/apply-patches.ps1` to copy the prepared file from
+`tools/native-patches/NativeModulesProxy.java` into the package.
+
+(This file is intentionally small — the project already contains the
+patched Java file under `tools/native-patches/`.)
