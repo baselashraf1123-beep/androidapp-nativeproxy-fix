@@ -17,9 +17,10 @@
       "package": "com.smartlabel.ocr",
       "versionCode": 1,
       "permissions": [
-        "CAMERA",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE"
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -30,10 +31,33 @@
       [
         "react-native-vision-camera",
         {
-          "enableCodeScanner": true,
-          "enableFrameProcessors": true
+          "cameraPermissionText": "نحتاج إلى الكاميرا لمسح ملصقات الجرد.",
+          "enableMicrophonePermission": false,
+          "enableCodeScanner": false,
+          "enableFrameProcessors": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26,
+            "compileSdkVersion": 34,
+            "targetSdkVersion": 34
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "السماح باختيار صور الملصقات من المعرض."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "47866e7c-ffd1-4cc8-bce3-c81c15b73be2"
+      }
+    }
   }
 }
