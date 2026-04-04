@@ -1,0 +1,94 @@
+Title: Defensive catch for SecurityException during unimodule initialization
+Description: Prevent app crash caused by SecurityException thrown while initializing unimodules (e.g. registering screen-capture observers).
+
+Files modified:
+- android/src/main/java/expo/modules/adapters/react/NativeModulesProxy.java
+
+Patch (manual application):
+
+1) Backup original file:
+
+   cp android/src/main/java/expo/modules/adapters/react/NativeModulesProxy.java \
+      android/src/main/java/expo/modules/adapters/react/NativeModulesProxy.java.bak
+
+2) Replace the `getConstants()` implementation with the following code block (or use the provided `tools/native-patches/NativeModulesProxy.java`):
+
+---- BEGIN REPLACEMENT ----
+  @Nullable
+  @Override
+  public Map<String, Object> getConstants() {
+    if (cachedConstants != null) {
+      return cachedConstants;
+    }
+
+    /*
+     * Defensive initialization: catch SecurityException and any unexpected
+     * exception thrown by a single module to avoid crashing the entire app
+     * during JS initialization. Returns an empty fallback constants map
+     * and caches it so initialization won't be retried on subsequent calls.
+     */
+    try {
+      mModuleRegistry.ensureIsInitialized();
+
+      KotlinInteropModuleRegistry kotlinModuleRegistry = getKotlinInteropModuleRegistry();
+      kotlinModuleRegistry.emitOnCreate();
+      kotlinModuleRegistry.installJSIInterop();
+
+      Collection<ExportedModule> exportedModules = mModuleRegistry.getAllExportedModules();
+
+      Map<String, Object> modulesConstants = new HashMap<>(exportedModules.size());
+      Map<String, Object> exportedMethodsMap = new HashMap<>(exportedModules.size());
+
+      for (ExportedModule exportedModule : exportedModules) {
+        String moduleName = exportedModule.getName();
+        modulesConstants.put(moduleName, exportedModule.getConstants());
+
+        List<Map<String, Object>> exportedMethods = transformExportedMethodsMap(exportedModule.getExportedMethods());
+        assignExportedMethodsKeys(moduleName, exportedMethods);
+
+        exportedMethodsMap.put(moduleName, exportedMethods);
+      }
+
+      modulesConstants.putAll(mKotlinInteropModuleRegistry.exportedModulesConstants());
+      exportedMethodsMap.putAll(mKotlinInteropModuleRegistry.exportMethods((name, info) -> {
+        assignExportedMethodsKeys(name, (List<Map<String, Object>>) info);
+        return null;
+      }));
+
+      Map<String, Object> constants = new HashMap<>(3);
+      constants.put(MODULES_CONSTANTS_KEY, modulesConstants);
+      constants.put(EXPORTED_METHODS_KEY, exportedMethodsMap);
+      constants.put(VIEW_MANAGERS_METADATA_KEY, mKotlinInteropModuleRegistry.viewManagersMetadata());
+
+      CoreLoggerKt.getLogger().info("✅ Constants were exported");
+
+      cachedConstants = constants;
+
+      return constants;
+    } catch (SecurityException se) {
+      Log.w("NativeUnimoduleProxy", "SecurityException during module init: " + se.getMessage());
+      Map<String, Object> fallback = new HashMap<>();
+      fallback.put(MODULES_CONSTANTS_KEY, new HashMap<>());
+      fallback.put(EXPORTED_METHODS_KEY, new HashMap<>());
+      fallback.put(VIEW_MANAGERS_METADATA_KEY, new HashMap<>());
+      cachedConstants = fallback;
+      return fallback;
+    } catch (Exception e) {
+      Log.e("NativeUnimoduleProxy", "Unexpected exception during module init: " + e.getMessage());
+      Map<String, Object> fallback = new HashMap<>();
+      fallback.put(MODULES_CONSTANTS_KEY, new HashMap<>());
+      fallback.put(EXPORTED_METHODS_KEY, new HashMap<>());
+      fallback.put(VIEW_MANAGERS_METADATA_KEY, new HashMap<>());
+      cachedConstants = fallback;
+      return fallback;
+    }
+}
+---- END REPLACEMENT ----
+
+3) Test locally: build and run `./gradlew installDebug` and verify app launches without SecurityException. Also run Metro and ensure JS bundle loads.
+
+Notes:
+- This patch is intentionally conservative: it returns an empty fallback constants map
+  if initialization fails, preserving app startup rather than failing-fast.
+- The root cause (module trying to register screen-capture observers) should be
+  investigated upstream; this patch is defensive to avoid breaking third-party apps.
